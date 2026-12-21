@@ -8,6 +8,8 @@ import "./CoffeeAnimation.css";
 gsap.registerPlugin(ScrollTrigger);
 
 const FRAME_COUNT = 360;
+const MOBILE_FRAME_STEP = 3;
+const MOBILE_FRAME_COUNT = 120;
 
 const stages = [
     {
@@ -64,7 +66,10 @@ export default function CoffeeAnimation() {
         const wrapper = wrapperRef.current;
         const scene = sceneRef.current;
         const canvas = canvasRef.current;
-        const ctx = canvas?.getContext("2d");
+        const ctx = canvas?.getContext("2d", {
+            alpha: false,
+            desynchronized: true
+        });
         if (!wrapper || !scene || !ctx) return;
 
         const sections = [...wrapper.querySelectorAll(".coffee-chapter")];
@@ -78,42 +83,84 @@ export default function CoffeeAnimation() {
         let lastFrame = -1;
         let wanted = 0;
         let scrollRequest = 0;
-        const keyframes = [0, 120, 240, FRAME_COUNT - 1];
+        let scrollDirection = 1;
+        let previousWanted = 0;
+        let lastStage = -1;
 
-        function loadFrame(index) {
-            if (index < 0 || index >= FRAME_COUNT || frames.has(index)) return;
-            const image = new Image();
-            const entry = { image, ready: false };
-            const token = generation;
-            frames.set(index, entry);
-            pending++;
-            image.onload = () => {
-                if (disposed || token !== generation) return;
-                pending--;
-                entry.ready = true;
-                render();
-            };
-            image.onerror = () => {
-                if (disposed || token !== generation) return;
-                pending--;
-            };
-            image.src = `/frames/frame-${String(index + 1).padStart(4, "0")}.webp`;
-        }
+        
+function loadFrame(index) {
+    if (
+        index < 0 ||
+        index >= FRAME_COUNT ||
+        frames.has(index)
+    ) return;
 
-        function prepareFrames() {
-            if (!mobile) return;
-            for (const [index, entry] of frames) {
-                if (Math.abs(index - wanted) > 24 && entry.ready && !keyframes.includes(index)) frames.delete(index);
-            }
-            if (pending < 6) loadFrame(wanted);
-            for (const index of keyframes) {
-                if (pending < 6) loadFrame(index);
-            }
-            for (let offset = 0; offset <= 12 && pending < 6; offset++) {
-                loadFrame(wanted + offset);
-                if (offset && pending < 6) loadFrame(wanted - offset);
-            }
+    const image = new Image();
+    image.decoding = "async";
+
+    const entry = { image, ready: false };
+    const token = generation;
+
+    frames.set(index, entry);
+    pending++;
+
+    image.onload = () => {
+        if (disposed || token !== generation) return;
+
+        pending--;
+        entry.ready = true;
+        render();
+    };
+
+    image.onerror = () => {
+        if (disposed || token !== generation) return;
+
+        pending--;
+        frames.delete(index);
+    };
+
+    image.src = `/frames/frame-${String(index + 1).padStart(4, "0")}.webp`;
+}
+
+
+        
+
+function prepareFrames() {
+    if (!mobile) return;
+
+    // Remove frames that are no longer needed.
+    for (const [index, entry] of frames) {
+        if (
+            Math.abs(index - wanted) > 18 &&
+            entry.ready
+        ) {
+            frames.delete(index);
         }
+    }
+
+    // Always prioritize the current frame.
+    if (pending < 4) {
+        loadFrame(wanted);
+    }
+
+    for (let offset = 1; offset <= 5; offset++) {
+        if (pending >= 4) break;
+
+        loadFrame(
+            wanted + offset * MOBILE_FRAME_STEP * scrollDirection
+        );
+    }
+
+    for (let offset = 1; offset <= 2; offset++) {
+        if (pending >= 4) break;
+
+        loadFrame(
+            wanted - offset * MOBILE_FRAME_STEP * scrollDirection
+        );
+    }
+}
+
+
 
         function render() {
             if (disposed) return;
@@ -186,31 +233,65 @@ export default function CoffeeAnimation() {
             render();
         }
 
-        function updateProgress(progress) {
-            const p = Math.max(0, Math.min(1, progress));
-            wanted = Math.round(p * (FRAME_COUNT - 1));
-            if (progressRef.current) progressRef.current.style.width = `${p * 100}%`;
-            const position = p * (stages.length - 1);
-            const stage = Math.round(position);
-            if (numberRef.current) numberRef.current.textContent = stages[stage].number;
+        
+function updateProgress(progress) {
+    const p = Math.max(0, Math.min(1, progress));
 
-            if (mobile) {
-                mobileCopies.forEach((copy, i) => {
-                    const active = i === stage;
-                    copy.dataset.active = String(active);
-                    copy.inert = !active;
-                });
-            }
-            render();
+    const nextWanted = mobile
+        ? Math.round(p * (MOBILE_FRAME_COUNT - 1)) * MOBILE_FRAME_STEP
+        : Math.round(p * (FRAME_COUNT - 1));
+
+    if (mobile && nextWanted !== previousWanted) {
+        scrollDirection = nextWanted > previousWanted ? 1 : -1;
+        previousWanted = nextWanted;
+    }
+
+    wanted = nextWanted;
+
+    if (progressRef.current) {
+        progressRef.current.style.width = `${p * 100}%`;
+    }
+
+    const position = p * (stages.length - 1);
+    const stage = Math.round(position);
+
+    // Update chapter content only when the chapter changes.
+    if (stage !== lastStage) {
+        lastStage = stage;
+
+        if (numberRef.current) {
+            numberRef.current.textContent = stages[stage].number;
         }
+
+        if (mobile) {
+            mobileCopies.forEach((copy, i) => {
+                const active = i === stage;
+                copy.dataset.active = String(active);
+                copy.inert = !active;
+            });
+        }
+    }
+
+    render();
+}
+
 
         function resetFrames() {
-            generation++;
-            pending = 0;
-            frames.forEach(({ image }) => { image.onload = null; image.onerror = null; });
-            frames.clear();
-            lastFrame = -1;
-        }
+    generation++;
+    pending = 0;
+
+    frames.forEach(({ image }) => {
+        image.onload = null;
+        image.onerror = null;
+    });
+
+    frames.clear();
+
+    lastFrame = -1;
+    lastStage = -1;
+    previousWanted = 0;
+    scrollDirection = 1;
+}
 
         function syncMobileScroll() {
             scrollRequest = 0;

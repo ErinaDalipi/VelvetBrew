@@ -8,6 +8,28 @@
 }
 
 @media (max-width: 768px) {
+
+.coffee-experience .coffee-sticky {
+    contain: paint;
+    will-change: transform;
+}
+
+.coffee-experience .coffee-canvas {
+    transform: translateZ(0);
+    backface-visibility: hidden;
+}
+
+.coffee-experience .coffee-mobile-copy {
+    contain: layout paint;
+}
+
+.coffee-experience .coffee-mobile-stage {
+    transition:
+        opacity 0.18s ease,
+        transform 0.18s ease,
+        visibility 0.18s;
+}
+
     .coffee-experience {
         --coffee-screen: 100vh;
         --coffee-screen: 100svh;
