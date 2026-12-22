@@ -98,7 +98,12 @@ function loadFrame(index) {
     const image = new Image();
     image.decoding = "async";
 
-    const entry = { image, ready: false };
+    const entry = {
+        image,
+        ready: false,
+        pending: true
+    };
+
     const token = generation;
 
     frames.set(index, entry);
@@ -106,29 +111,31 @@ function loadFrame(index) {
 
     image.onload = () => {
         if (disposed || token !== generation) return;
+        if (!entry.pending) return;
 
+        entry.pending = false;
         pending--;
+
         entry.ready = true;
         render();
     };
 
     image.onerror = () => {
         if (disposed || token !== generation) return;
+        if (!entry.pending) return;
 
+        entry.pending = false;
         pending--;
+
         frames.delete(index);
     };
 
     image.src = `/frames/frame-${String(index + 1).padStart(4, "0")}.webp`;
 }
 
-
-        
-
 function prepareFrames() {
     if (!mobile) return;
 
-    // Remove frames that are no longer needed.
     for (const [index, entry] of frames) {
         if (
             Math.abs(index - wanted) > 18 &&
@@ -138,7 +145,6 @@ function prepareFrames() {
         }
     }
 
-    // Always prioritize the current frame.
     if (pending < 4) {
         loadFrame(wanted);
     }
@@ -159,9 +165,6 @@ function prepareFrames() {
         );
     }
 }
-
-
-
         function render() {
             if (disposed) return;
             prepareFrames();
