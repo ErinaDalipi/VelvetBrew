@@ -255,7 +255,6 @@ function updateProgress(progress) {
     const position = p * (stages.length - 1);
     const stage = Math.round(position);
 
-    // Update chapter content only when the chapter changes.
     if (stage !== lastStage) {
         lastStage = stage;
 
